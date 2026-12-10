@@ -12,7 +12,7 @@
 const W = 360, H = 480, CAP = 4;
 const BLOOMS = ["rose", "sunflower", "bluebell", "tulip", "lily", "poppy", "daisy", "phantom"];
 const COLORS_BY_LEVEL = [3, 4, 4, 5, 5, 6, 6, 7, 7, 8];
-const LIMIT = [16, 23, 22, 29, 27, 32, 29, 33, 31, 36]; // moves per level (undo counts as a move)
+const LIMIT = [15, 21, 20, 26, 24, 28, 26, 29, 27, 31]; // moves per level (undo counts as a move); tester review: fewer moves
 let limit = 99;
 function movesInfo(kit) { kit.setInfo("<b>" + Math.max(0, limit - moves) + "</b> left"); }
 function outOfMoves(kit) { if (!solvedT && moves >= limit) { kit.toast("Out of moves!"); kit.fail(); return true; } return false; }
