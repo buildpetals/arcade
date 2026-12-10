@@ -12,7 +12,7 @@
 const W = 360, H = 480, C = 40, COLS = 9, ROWS = 12;
 const GOAL = [2, 2, 3, 3, 3, 4, 4, 4, 5, 5];
 const L = (lv, a, b) => Arcade.lerpLevel(lv, a, b);
-let lanes, frog, fx, flowers;
+let lanes, frog, fx, flowers, ripples = [];
 
 function buildLanes(level) {
   // row 11 = start bank, row 0 = far bank; water rows in between, with a grassy rest strip on longer ponds
@@ -44,9 +44,11 @@ function hop(dir, kit) {
   if (row > ROWS - 1 || x < C / 2 - 1 || x > W - C / 2 + 1) return;
   frog.x = x; frog.row = row; frog.hopT = kit.now;
   if (lanes[row].kind === "bank") frog.x = Math.round((frog.x - C / 2) / C) * C + C / 2;
+  /* the pond reacts: a ripple where the frog lands on water */
+  if (lanes[row].kind === "water") ripples.push({ x: frog.x, row, t: kit.now });
   if (row < frog.best) { frog.best = row; kit.add(5); }
   const fi = flowers.findIndex((f) => f.row === row && Math.abs(f.x - frog.x) < C * 0.6);
-  if (fi >= 0) { flowers.splice(fi, 1); kit.add(25); fx.push({ x: frog.x, y: row * C, t: kit.now, txt: "+25", c: "#ffd166" }); }
+  if (fi >= 0) { flowers.splice(fi, 1); kit.add(25); fx.push({ x: frog.x, y: row * C, t: kit.now, txt: "+25", c: "#ffd166" }); for (let i = 0; i < 6; i++) fx.push({ x: frog.x, y: row * C + C / 2, t: kit.now, petal: i }); }
   if (row === 0) {
     kit.add(100); fx.push({ x: frog.x, y: C, t: kit.now, txt: "made it!", c: "#ffd166" });
     resetFrog(); placeFlowers(); kit.collect();
@@ -57,7 +59,7 @@ function placeFlowers() {
   for (let i = 0; i < 2; i++) { const banks = lanes.map((l, r) => (l.kind === "bank" && r > 0 && r < ROWS - 1 ? r : -1)).filter((r) => r >= 0); if (!banks.length) return; flowers.push({ row: Arcade.pick(banks), x: Math.floor(Math.random() * COLS) * C + C / 2 }); }
 }
 function splash(kit) {
-  fx.push({ x: frog.x, y: frog.row * C + C / 2, t: kit.now, txt: "splash!", c: "#8fc7ff" });
+  fx.push({ x: frog.x, y: frog.row * C + C / 2, t: kit.now, txt: "splash!", c: "#8fc7ff" }); ripples.push({ x: frog.x, row: frog.row, t: kit.now, big: true });
   kit.loseLife(); if (kit.state === "play") resetFrog();
 }
 
@@ -70,7 +72,7 @@ Arcade.run({
   width: W, height: H, lives: 3, dpad: true, swipeAnywhere: true, swipeStep: 20,
   goal: (l) => GOAL[l - 1],
   goalLabel: (l) => `cross the pond ${GOAL[l - 1]} times${l === 3 ? " · wider pond!" : l === 4 ? " · rest on the island" : l === 7 ? " · sinking pads!" : ""}`,
-  setup(level, kit) { buildLanes(level); resetFrog(); fx = []; placeFlowers(); },
+  setup(level, kit) { buildLanes(level); resetFrog(); fx = []; ripples = []; placeFlowers(); },
   update(dt, kit) {
     for (const ln of lanes) if (ln.kind === "water") for (const p of ln.pads) {
       p.x += ln.sp * dt;
@@ -84,6 +86,7 @@ Arcade.run({
       else { frog.x += ln.sp * dt; if (frog.x < 6 || frog.x > W - 6) splash(kit); }
     }
     fx = fx.filter((f) => kit.now - f.t < 800);
+    ripples = ripples.filter((r) => kit.now - r.t < 700);
   },
   swipe(d, kit) { hop(d, kit); },
   key(k, kit) {
@@ -105,19 +108,30 @@ Arcade.run({
         ctx.fillStyle = r % 2 ? "#4f9fe0" : "#5aa9e8"; ctx.fillRect(0, y, W, C);
         ctx.fillStyle = "rgba(255,255,255,.18)";
         for (let i = 0; i < 4; i++) { const wx = ((kit.now / 40) * (ln.sp > 0 ? 1 : -1) + i * 97 + r * 31) % (W + 40); ctx.fillRect((wx + W + 40) % (W + 40) - 20, y + 12 + (i % 2) * 14, 14, 2); }
+        const under = frog.row === r ? padUnder(r, frog.x) : null, landK = Math.min(1, (kit.now - frog.hopT) / 260);
         for (const p of ln.pads) { const st = sinkT(p, kit.now); if (st >= 3) continue; ctx.globalAlpha = st >= 2.3 ? 0.45 : 1; for (let i = 0; i < p.len; i++) {
-          const px = p.x + i * C + C / 2, py = y + C / 2;
+          /* the pad the frog sits on dips and wobbles */
+          const dip = p === under ? 2 + Math.sin(landK * Math.PI * 3) * (1 - landK) * 3 : 0;
+          const px = p.x + i * C + C / 2, py = y + C / 2 + dip;
           ctx.fillStyle = "#2e7d1f"; ctx.beginPath(); ctx.arc(px, py + 2, C * 0.44, 0, 7); ctx.fill();
           ctx.fillStyle = "#6fd24a"; ctx.beginPath(); ctx.arc(px, py, C * 0.44, 0.35, 6.0); ctx.lineTo(px, py); ctx.fill();
         } ctx.globalAlpha = 1; }
       }
     }
     ctx.fillStyle = "rgba(255,209,102,.35)"; ctx.fillRect(0, 0, W, C);
-    for (const f of flowers) Arcade.drawSprite(ctx, "lily", f.x - 14, f.row * C + 6, 28);
+    for (const rp of ripples) { const k = (kit.now - rp.t) / 700; ctx.globalAlpha = 1 - k; ctx.strokeStyle = "#e6f3ff"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(rp.x, rp.row * C + C / 2 + 4, (rp.big ? 14 : 10) + k * (rp.big ? 30 : 20), (rp.big ? 6 : 4) + k * 8, 0, 0, 7); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+    /* flowers perk up and sway when the frog hops close */
+    for (const f of flowers) {
+      const near = Math.abs(f.row - frog.row) <= 1 && Math.abs(f.x - frog.x) < C * 2.5, a = near ? Math.sin(kit.now / 90) * 0.22 : Math.sin(kit.now / 600 + f.x) * 0.05, sz = near ? 32 : 28;
+      ctx.save(); ctx.translate(f.x, f.row * C + C - 4); ctx.rotate(a); Arcade.drawSprite(ctx, "lily", -sz / 2, -sz - 2 + 6, sz); ctx.restore();
+    }
     const hopK = Math.min(1, (kit.now - frog.hopT) / 120), bob = Math.sin(hopK * Math.PI) * 6;
     Arcade.drawSprite(ctx, "frog", frog.x - 17, frog.row * C + 3 - bob, 34);
     ctx.textAlign = "center"; ctx.font = '700 14px Fredoka, sans-serif';
-    for (const f of fx) { const k = (kit.now - f.t) / 800; ctx.globalAlpha = 1 - k; ctx.fillStyle = f.c; Arcade.ink(ctx); ctx.strokeText(f.txt, f.x, f.y - k * 18); ctx.fillText(f.txt, f.x, f.y - k * 18); }
+    for (const f of fx) { const k = (kit.now - f.t) / 800; ctx.globalAlpha = 1 - k;
+      if (f.petal !== undefined) { const an = f.petal * 1.05; ctx.fillStyle = ["#f9a8c7", "#fff", "#ffd98a"][f.petal % 3]; ctx.beginPath(); ctx.ellipse(f.x + Math.cos(an) * k * 26, f.y + Math.sin(an) * k * 26 - k * 8, 4, 2.5, an, 0, 7); ctx.fill(); continue; } ctx.fillStyle = f.c; Arcade.ink(ctx); ctx.strokeText(f.txt, f.x, f.y - k * 18); ctx.fillText(f.txt, f.x, f.y - k * 18); }
     ctx.globalAlpha = 1;
   },
 });
