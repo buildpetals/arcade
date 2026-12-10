@@ -12,7 +12,7 @@
 const W = 360, H = 480, BH = 24, BASE_W = 170, GROUND = H - 40;
 const GOAL = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
 const COLORS = [["#ff8fc2", "#ffc2df", "#ffa6cf"], ["#8fc7ff", "#c4e0ff", "#a8d4ff"], ["#b9a7f5", "#ddd3fb", "#cbbdf8"], ["#ffd166", "#ffe6a3", "#ffdb85"], ["#6fd98a", "#b8f0c5", "#8fe3a4"]];
-let tower, mover, falling, cam, camTarget, done, flowerKey, failAt, doneAt;
+let tower, mover, falling, cam, camTarget, done, flowerKey, failAt, doneAt, streak = 0;
 
 function color(i) { return COLORS[i % COLORS.length]; }
 function newMover(kit) {
@@ -26,15 +26,18 @@ function drop(kit) {
   if (Math.min(mover.x + mover.w, W) - Math.max(mover.x, 0) < mover.w * 0.5) return; // brick still mostly off screen: ignore the tap
   const top = tower[tower.length - 1];
   const left = Math.max(mover.x, top.x), right = Math.min(mover.x + mover.w, top.x + top.w), overlap = right - left;
-  if (overlap <= 2) { falling.push({ x: mover.x, y: mover.y, w: mover.w, vy: 0, ci: mover.ci }); mover = null; failAt = kit.now + 450; return; }
+  if (overlap <= 2) { falling.push({ x: mover.x, y: mover.y, w: mover.w, vy: 0, ci: mover.ci }); mover = null; streak = 0; failAt = kit.now + 450; return; }
   let x = left, w = overlap, perfect = Math.abs(mover.x - top.x) < (kit.level >= 6 ? 4 : 5);
-  if (perfect) { x = top.x; w = Math.min(BASE_W, top.w + 6); kit.add(25); kit.toast("Perfect! +25"); }
+  /* points follow accuracy: up to 10 for how much of the brick lands, plus a growing bonus for perfect drops in a row */
+  const landed = Math.round(10 * overlap / mover.w);
+  if (perfect) { x = top.x; w = Math.min(BASE_W, top.w + 6); streak++; const bonus = Math.min(65, 25 + (streak - 1) * 10); kit.add(bonus); kit.toast(streak > 1 ? `Perfect x${streak}! +${bonus}` : `Perfect! +${bonus}`); }
   else {
+    streak = 0;
     if (mover.x < top.x) falling.push({ x: mover.x, y: mover.y, w: top.x - mover.x, vy: 0, ci: mover.ci });
     else falling.push({ x: right, y: mover.y, w: mover.x + mover.w - right, vy: 0, ci: mover.ci });
   }
   tower.push({ x, y: mover.y, w, ci: mover.ci });
-  kit.add(10);
+  kit.add(perfect ? 10 : landed);
   camTarget = Math.max(0, (GROUND - (tower.length + 1) * BH) < 180 ? 180 - (GROUND - (tower.length + 1) * BH) : 0);
   mover = null;
   if (tower.length - 1 >= kit.goal()) { done = true; flowerKey = Arcade.pick(["rose", "tulip", "daisy", "bluebell", "sunflower"]); doneAt = kit.now + 650; return; }
@@ -44,13 +47,14 @@ function drop(kit) {
 Arcade.run({
   id: "bloom-stack",
   title: ["BLOOM", "STACK"],
-  blurb: "Tap to drop each sliding brick onto the tower. Anything hanging over the edge falls off, and a missed brick costs a heart. Stack high enough to plant a flower on top! <b>10 levels</b>.",
+  blurb: "Tap to drop each sliding brick onto the tower. Each brick slides across only once, so time your tap: if it slides off the other side, or misses the tower, it costs a heart. Anything hanging over the edge falls off. The closer the drop, the more points, and perfect drops in a row earn a growing bonus. Stack high enough to plant a flower on top! <b>10 levels</b>.",
   hint: "Tap / click / Space to drop · P to pause",
-  legend: [{ sprite: "sunflower", label: "brick +10" }, { sprite: "mystery", label: "perfect +25" }],
+  legend: [{ sprite: "sunflower", label: "brick up to +10" }, { sprite: "mystery", label: "perfect +25, more in a row" }],
   width: W, height: H, lives: 3,
   goal: (l) => GOAL[l - 1],
   goalLabel: (l) => `stack ${GOAL[l - 1]} bricks · faster slides`,
   setup(level, kit) {
+    streak = 0;
     tower = [{ x: (W - BASE_W) / 2, y: GROUND - BH, w: BASE_W, ci: 0 }];
     falling = []; cam = camTarget = 0; done = false; flowerKey = null; failAt = doneAt = 0; newMover(kit);
   },
@@ -59,8 +63,8 @@ Arcade.run({
     if (doneAt && kit.now > doneAt) { doneAt = 0; return kit.collect(); }
     if (mover) {
       mover.x += mover.v * dt;
-      if (mover.v > 0 && mover.x > W - mover.w * 0.25) mover.v *= -1;
-      if (mover.v < 0 && mover.x < -mover.w * 0.75) mover.v *= -1;
+      /* no sliding back: a brick that crosses the whole screen without a tap is a miss */
+      if ((mover.v > 0 && mover.x > W) || (mover.v < 0 && mover.x < -mover.w)) { mover = null; streak = 0; kit.toast("Too late, the brick slid away"); failAt = kit.now + 250; }
     }
     for (const f of falling) { f.vy += 900 * dt; f.y += f.vy * dt; }
     falling = falling.filter((f) => f.y < H + cam + 60);
