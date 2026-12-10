@@ -300,7 +300,7 @@
       <div class="lb hidden" id="lbStart"></div>
       <p class="hint">${game.hint}</p>
     </div></div>
-    <div class="ov hidden" id="pauseScreen"><div class="card"><h1>PAUSED</h1><button class="btn" id="resumeBtn">▶ Resume</button></div></div>
+    <div class="ov hidden" id="pauseScreen" style="background:#efe6fb"><div class="card"><h1>PAUSED</h1><p class="hint" style="margin:0 0 10px">The board is hidden while paused.</p><button class="btn" id="resumeBtn">▶ Resume</button></div></div>
     <div class="ov hidden" id="levelScreen"><div class="card">
       <p class="hint" style="margin:0">Level <span id="lcNum">1</span> cleared!</p>
       <h1 id="lcTitle"></h1><div class="stars" id="lcStars"></div><p id="lcBonus"></p>
@@ -444,7 +444,9 @@
       $("bestLine").textContent = newBest && kit.score > 0 ? "🎉 New personal best!" : `Personal best: ${kit.best}`;
       $("points").classList.add("hidden"); $("loginBtn").classList.add("hidden");
       if (window.parent !== window) send({ type: "gameOver", game: game.id, score: kit.score, levelsCleared: kit.cleared, startLevel: kit.runStart || 1, durationMs: Date.now() - kit.startTime });
-      if (prog) { prog.level = Math.max(prog.level, kit.cleared); prog.locked = prog.level >= LEVELS; applyProgress(); }
+      /* Saved progress only moves when the Build Petals page confirms it (pointsResult.level), so a failed
+         points call can never lock a game until the 1st. */
+      if (prog) applyProgress();
       if (game.over) game.over(kit, won);
       show("overScreen");
     }
