@@ -20,6 +20,9 @@
   .tile .play{display:none}
   .mhead{display:none}
   .tile small{font-size:13px;font-weight:600;color:#5d6488}
+  .tile .tier{font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px;background:#efe7fb;color:#7E5FB5;white-space:nowrap}
+  .tile .tier.t0{background:#e3f4e1;color:#3f7a3b} .tile .tier.t1{background:#e6f0fb;color:#2c517b} .tile .tier.t2{background:#efe7fb;color:#7E5FB5}
+  .tile .tier.t3{background:#fdebd6;color:#9a5a12} .tile .tier.t4{background:#fde3ec;color:#a3264f}
   .tile .tag{position:absolute;top:8px;right:8px;background:var(--gold);border-radius:999px;font-size:10px;font-weight:700;padding:2px 7px}
   .tile .tag.new{background:var(--rose);color:#fff}
   .tile.soon{background:rgba(255,255,255,.45);color:#7d84a8;box-shadow:none;border:2px dashed rgba(154,127,208,.45)}
@@ -82,7 +85,7 @@
   <p id="backRewards" hidden style="margin:0 0 14px"><a class="rw" href="https://www.buildpetals.com/rewards" target="_top">◀ Back to Petals Rewards</a></p>
   <h1>PETALS <span>ARCADE</span></h1>
   <div class="mhead"><b>PICK A GAME</b><span id="count"></span></div>
-  <p class="sub">Pick a game. Every game has 10 levels.</p>
+  <p class="sub">Pick a game. Every game has 10 levels. Easiest games first.</p>
   <div class="cats" id="cats" role="group" aria-label="Game categories">
     <button data-v="all" aria-pressed="true">All games</button>
     <button data-v="popular" aria-pressed="false" hidden>🔥 Most played</button>
@@ -152,6 +155,16 @@ const CATEGORIES = {
   aim: ["seed-volley", "seed-drop", "bloom-breaker", "petal-pop", "seed-sling"],
   memory: ["petal-pairs", "bloom-echo", "garden-match"],
 };
+/* Difficulty tiers (Dec 10 2026). Keep in step with the Wix backend (backend/arcadePoints.web.js GAMES):
+   the tier sets the most points one game pays a member each month. */
+const TIER_NAMES = ["Beginner", "Easy", "Medium", "Hard", "Expert"], TIER_PTS = [50, 75, 100, 125, 150];
+const TIERS = {
+  "whack-a-weed": 0, "petal-catcher": 0, "petal-pop": 0, "pollen-path": 0, "vase-sort": 0, "compost-sort": 0,
+  "petal-pairs": 1, "bloom-stack": 1, "mow-lane": 1, "bud-timing": 1, "ladybug-leap": 1, "bloom-echo": 1,
+  "petal-snake": 2, "bee-line": 2, "lily-hop": 2, "seed-sling": 2, "seed-drop": 2, "watering-pipes": 2, "petal-words": 2,
+  "bloom-breaker": 3, "garden-match": 3, "hedge-maze": 3, "florist-rush": 3, "seed-volley": 3, "petal-merge": 3,
+  "bouquet-blocks": 4, "garden-guard": 4, "wheelbarrow-jam": 4,
+};
 const MOST_PLAYED = 8; // how many games the Most played category lists
 const tiles = document.getElementById("tiles");
 for (const g of GAMES) {
@@ -159,7 +172,8 @@ for (const g of GAMES) {
   el.className = "tile" + (g.slug ? "" : " soon");
   if (g.slug) { el.href = g.slug + "/"; el.target = "_self"; }
   const ic = document.createElement("span"); ic.className = "ic"; ic.appendChild(Arcade.thumb(g.sprite, 48)); el.appendChild(ic);
-  el.insertAdjacentHTML("beforeend", `<span class="txt"><b>${g.name}</b><small>${g.note}</small></span>`);
+  const t = TIERS[g.slug];
+  el.insertAdjacentHTML("beforeend", `<span class="txt"><b>${g.name}</b><small>${g.note}</small>${t != null ? `<span class="tier t${t}">${TIER_NAMES[t]} · up to ${TIER_PTS[t]} pts</span>` : ""}</span>`);
   if (g.slug) {
     const lvl = Arcade.store.get("bp_" + g.slug + "_bestlvl", 0);
     if (lvl) el.insertAdjacentHTML("beforeend", `<span class="tag">${lvl}/10</span>`);
@@ -195,7 +209,7 @@ window.addEventListener("message", (e) => {
 // Play counts only decide which games are in Most played and their order; the numbers are never shown.
 let stats = null, view = "all";
 try { view = sessionStorage.getItem("bp_arcade_cat") || "all"; } catch (e) {}
-const order = GAMES.filter((g) => g.slug).map((g) => g.slug);
+const order = GAMES.filter((g) => g.slug).map((g) => g.slug).sort((a, b) => (TIERS[a] ?? 9) - (TIERS[b] ?? 9)); // All games: easiest first
 const catBtns = [...document.querySelectorAll("#cats button[data-v]")];
 const catEmpty = document.getElementById("catEmpty");
 function fillList(ol, rows, value) {
