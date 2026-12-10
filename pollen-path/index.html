@@ -8,114 +8,137 @@
 </head>
 <body>
 <script>
-/* POLLEN PATH — draw one line from the hive that visits every flower once, without crossing itself. */
+/* POLLEN PATH — each bee flies to the flower that matches its colour. Draw every bee's path to its flower,
+   paths can't cross, and together they must cover every square of the garden. Always solvable: the puzzle is
+   cut from one long path that visits every square. */
 const W = 360, H = 480, PUZZLES = 2;
 const SIZES = [[4, 4], [4, 5], [5, 5], [5, 6], [5, 6], [6, 6], [6, 7], [6, 7], [7, 7], [7, 8]];
-const FLOWERS = ["rose", "tulip", "daisy", "bluebell", "sunflower", "lily", "poppy"];
-let cols, rows, C, ox, oy, open, art, path, dragging, fx, doneT, timeLeft = 0;
-// seconds per garden: 20s + 1.2s a square at level 1, easing to 10s + 0.9s a square at level 10
-function resetClock(level) { timeLeft = Math.round(Arcade.lerpLevel(level, 20, 10) + total() * Arcade.lerpLevel(level, 1.2, 0.9)); }
+const PAIRS = [2, 3, 3, 4, 4, 5, 5, 6, 6, 7];
+const KINDS = [["rose", "#ff6b8b"], ["bluebell", "#5b7cff"], ["sunflower", "#f2a900"], ["phantom", "#2bb673"], ["tulip", "#ff9f43"], ["daisy", "#a58cf0"], ["poppy", "#c2185b"]];
+let cols, rows, C, ox, oy, open, pairs, paths, active, dragging, fx, doneT, warned, timeLeft = 0;
+function resetClock(level) { timeLeft = Math.round(Arcade.lerpLevel(level, 25, 14) + total() * Arcade.lerpLevel(level, 1.5, 1.1)); }
 
-function generate() {
-  let bestCells = null, bestN = 0;
+function longPath() {
+  let best = null;
   for (let t = 0; t < 400; t++) {
     const seen = Array.from({ length: rows }, () => Array(cols).fill(false));
-    let r = Math.floor(Math.random() * rows), c = Math.floor(Math.random() * cols), n = 1; const cells = [[r, c]]; seen[r][c] = true;
+    let r = Math.floor(Math.random() * rows), c = Math.floor(Math.random() * cols); const cells = [[r, c]]; seen[r][c] = true;
     const nb = (a, b) => [[a - 1, b], [a + 1, b], [a, b - 1], [a, b + 1]].filter(([x, y]) => x >= 0 && x < rows && y >= 0 && y < cols && !seen[x][y]);
     for (;;) {
       const opts = nb(r, c); if (!opts.length) break;
-      // Warnsdorff with a little randomness: prefer the neighbour with the fewest onward moves
       opts.sort((p, q) => nb(...p).length - nb(...q).length + (Math.random() - 0.5) * 1.2);
-      [r, c] = opts[0]; seen[r][c] = true; cells.push([r, c]); n++;
+      [r, c] = opts[0]; seen[r][c] = true; cells.push([r, c]);
     }
-    if (n > bestN) { bestN = n; bestCells = cells; }
-    if (n >= rows * cols * 0.86 && n < rows * cols) { bestCells = cells; break; } // a few rocks make it look like a garden
+    if (!best || cells.length > best.length) best = cells;
+    if (cells.length >= rows * cols * 0.86 && cells.length < rows * cols) { best = cells; break; }
   }
+  return best;
+}
+function generate(level) {
+  const cells = longPath(), n = cells.length, k = Math.min(PAIRS[level - 1], Math.floor(n / 3));
   open = Array.from({ length: rows }, () => Array(cols).fill(false));
-  for (const [a, b] of bestCells) open[a][b] = true;
-  art = Array.from({ length: rows }, () => Array.from({ length: cols }, () => Arcade.pick(FLOWERS)));
-  path = [bestCells[0]];
+  for (const [a, b] of cells) open[a][b] = true;
+  /* cut the long path into k pieces of at least 3 squares; each piece is one bee -> flower route */
+  const cuts = [0]; let left = n;
+  for (let i = 0; i < k - 1; i++) { const room = left - 3 * (k - 1 - i), avg = left / (k - i), len = Math.max(3, Math.min(room, Math.round(avg * Arcade.rand(0.6, 1.4)))); cuts.push(cuts[cuts.length - 1] + len); left -= len; }
+  cuts.push(n);
+  const kinds = KINDS.slice().sort(() => Math.random() - 0.5);
+  pairs = []; for (let i = 0; i < k; i++) { const seg = cells.slice(cuts[i], cuts[i + 1]); const flip = Math.random() < 0.5; pairs.push({ a: flip ? seg[seg.length - 1] : seg[0], b: flip ? seg[0] : seg[seg.length - 1], kind: kinds[i][0], col: kinds[i][1] }); }
+  paths = pairs.map(() => []); active = -1; warned = false;
 }
 const total = () => open.flat().filter(Boolean).length;
+const eq = (p, r, c) => p[0] === r && p[1] === c;
 const cellAt = (x, y) => { const c = Math.floor((x - ox) / C), r = Math.floor((y - oy) / C); return r >= 0 && r < rows && c >= 0 && c < cols ? [r, c] : null; };
-const onPath = (r, c) => path.findIndex(([a, b]) => a === r && b === c);
+const endpointOf = (r, c) => pairs.findIndex((p) => eq(p.a, r, c) || eq(p.b, r, c));
+const pathAt = (r, c) => { for (let i = 0; i < paths.length; i++) { const j = paths[i].findIndex((q) => eq(q, r, c)); if (j >= 0) return [i, j]; } return null; };
+const complete = (i) => { const q = paths[i]; if (q.length < 2) return false; const s = q[0], e = q[q.length - 1], p = pairs[i]; return (eq(s, ...p.a) && eq(e, ...p.b)) || (eq(s, ...p.b) && eq(e, ...p.a)); };
+const covered = () => paths.reduce((a, q) => a + q.length, 0);
+function checkDone(kit) {
+  if (!pairs.every((p, i) => complete(i))) return;
+  if (covered() === total()) { doneT = kit.now; kit.add(100 + 10 * total()); fx.push({ x: W / 2, y: oy - 14, t: kit.now, txt: "every bee home!", c: "#ffd166" }); sfx("good"); }
+  else if (!warned) { warned = true; kit.toast("All bees are home. Now fill every square!"); }
+}
+const sfx = (n) => Arcade.sfx && Arcade.sfx(n);
 function stepTo(r, c, kit) {
-  if (doneT || !open[r][c]) return;
-  const [hr, hc] = path[path.length - 1];
+  if (doneT || active < 0 || !open[r][c]) return;
+  const q = paths[active], [hr, hc] = q[q.length - 1];
   if (Math.abs(hr - r) + Math.abs(hc - c) !== 1) return;
-  if (path.length > 1) { const [pr, pc] = path[path.length - 2]; if (pr === r && pc === c) { path.pop(); return; } }
-  if (onPath(r, c) >= 0) return;
-  path.push([r, c]); kit.add(2);
-  if (path.length === total()) { doneT = kit.now; kit.add(100 + 10 * total()); fx.push({ x: W / 2, y: oy - 14, t: kit.now, txt: "every flower!", c: "#ffd166" }); }
+  if (q.length > 1 && eq(q[q.length - 2], r, c)) { q.pop(); return; }
+  if (complete(active)) return;
+  const ep = endpointOf(r, c); if (ep >= 0 && ep !== active) return;       // another bee or flower: blocked
+  if (q.findIndex((p) => eq(p, r, c)) >= 0) return;                         // no crossing your own path
+  const other = pathAt(r, c); if (other) paths[other[0]].length = other[1]; // squeeze another path back
+  q.push([r, c]); kit.add(2);
+  if (complete(active)) { dragging = false; sfx("tap"); checkDone(kit); }
+}
+function grab(r, c) {
+  const ep = endpointOf(r, c);
+  if (ep >= 0) { active = ep; paths[ep] = [[r, c]]; return true; }
+  const on = pathAt(r, c); if (on) { active = on[0]; paths[on[0]].length = on[1] + 1; return true; }
+  return false;
 }
 
 Arcade.run({
   id: "pollen-path",
   title: ["POLLEN", "PATH"],
-  blurb: "Help the bee visit <b>every flower</b> in one trip. Drag from the hive through the garden, one square at a time, without crossing your own path. Drag back to undo. Solve 2 gardens to clear a level, all <b>10 levels</b>.",
-  hint: "Drag from the bee · Arrow keys work too · Space to pause",
-  legend: [{ sprite: "hive", label: "start here" }, { sprite: "daisy", label: "visit each once" }],
+  blurb: "Every bee wants to fly home to the flower that matches its colour. Drag from each bee to its flower. Paths can't cross, and together they must cover <b>every square</b> of the garden. Solve 2 gardens to clear a level, all <b>10 levels</b>.",
+  hint: "Drag from a bee (or its flower) · drag back to undo · Arrow keys extend the last path · Space to pause",
+  legend: [{ sprite: "bee", label: "start" }, { sprite: "rose", label: "its flower" }],
   width: W, height: H,
   goal: () => PUZZLES,
-  goalLabel: (l) => `solve 2 gardens of ${SIZES[l - 1][0]}×${SIZES[l - 1][1]} against the clock`,
+  goalLabel: (l) => `connect ${PAIRS[l - 1]} bees in a ${SIZES[l - 1][0]}×${SIZES[l - 1][1]} garden, fill every square`,
   setup(level, kit) {
     [cols, rows] = SIZES[level - 1];
     C = Math.floor(Math.min((W - 24) / cols, (H - 90) / rows)); ox = Math.floor((W - cols * C) / 2); oy = 50 + Math.floor((H - 70 - rows * C) / 2);
-    generate(); dragging = false; fx = []; doneT = 0; resetClock(level); kit.setInfo("⏱ <b>" + timeLeft + "</b>");
+    generate(level); dragging = false; fx = []; doneT = 0; resetClock(level); kit.setInfo("⏱ <b>" + timeLeft + "</b>");
   },
   update(dt, kit) {
-    if (doneT && kit.now - doneT > 700) { doneT = 0; kit.collect(); if (kit.state === "play") { generate(); resetClock(kit.level); } }
+    if (doneT && kit.now - doneT > 700) { doneT = 0; kit.collect(); if (kit.state === "play") { generate(kit.level); resetClock(kit.level); } }
     if (!doneT) {
       timeLeft -= dt; kit.setInfo("⏱ <b>" + Math.max(0, Math.ceil(timeLeft)) + "</b>");
       if (timeLeft <= 0) { kit.toast("Out of time!"); kit.fail(); return; }
     }
     fx = fx.filter((f) => kit.now - f.t < 900);
   },
-  pointerDown(x, y, kit) {
-    const cell = cellAt(x, y); if (!cell) return;
-    const i = onPath(...cell);
-    if (i >= 0) { path.length = i + 1; dragging = true; } // grab the path anywhere; anything after it is undone
-    else { dragging = true; stepTo(...cell, kit); }
-  },
+  pointerDown(x, y, kit) { const cell = cellAt(x, y); if (cell && !doneT) dragging = grab(...cell); },
   pointerMove(x, y, kit, down) {
     if (!dragging || !down) return;
     const cell = cellAt(x, y); if (!cell) return;
-    // ignore the very edges of a square so diagonal drags don't skip
     const cx = ox + (cell[1] + 0.5) * C, cy = oy + (cell[0] + 0.5) * C;
     if (Math.abs(x - cx) > C * 0.42 || Math.abs(y - cy) > C * 0.42) return;
     stepTo(...cell, kit);
   },
-  pointerUp() { dragging = false; },
+  pointerUp(x, y, kit) { dragging = false; if (kit) checkDone(kit); },
   key(k, kit) {
     const d = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[k];
-    if (!d) { if (k === "Backspace" && path.length > 1) { path.pop(); return true; } return false; }
-    const [hr, hc] = path[path.length - 1], r = hr + d[0], c = hc + d[1];
+    if (active < 0) { if (!d) return false; const p = pairs.findIndex((pp, i) => !complete(i)); if (p < 0) return true; active = p; paths[p] = [pairs[p].a.slice()]; }
+    if (!d) { if (k === "Backspace" && paths[active].length > 1) { paths[active].pop(); return true; } return false; }
+    const q = paths[active]; if (!q.length) paths[active] = [pairs[active].a.slice()];
+    const [hr, hc] = paths[active][paths[active].length - 1], r = hr + d[0], c = hc + d[1];
     if (r >= 0 && r < rows && c >= 0 && c < cols) stepTo(r, c, kit);
+    if (complete(active)) { const n = pairs.findIndex((pp, i) => !complete(i)); active = n; if (n >= 0) paths[n] = [pairs[n].a.slice()]; }
     return true;
   },
   draw(ctx, kit) {
     Arcade.grid(ctx, W, H, 24);
     ctx.textAlign = "center"; ctx.font = '700 13px Fredoka, sans-serif'; ctx.fillStyle = "#fff6e5"; Arcade.ink(ctx);
-    const t = `FLOWERS ${path.length}/${total()}`; ctx.strokeText(t, W / 2, 26); ctx.fillText(t, W / 2, 26);
+    const done = pairs.filter((p, i) => complete(i)).length, t = `BEES HOME ${done}/${pairs.length} · SQUARES ${covered()}/${total()}`;
+    ctx.strokeText(t, W / 2, 26); ctx.fillText(t, W / 2, 26);
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
       const x = ox + c * C, y = oy + r * C;
-      if (!open[r][c]) {
-        ctx.fillStyle = "#8b8fa8"; ctx.fillRect(x + 4, y + 6, C - 8, C - 10);
-        ctx.fillStyle = "#b8bccf"; ctx.fillRect(x + 6, y + 6, C - 14, C * 0.35);
-        continue;
-      }
-      ctx.fillStyle = "rgba(255,246,229,.4)"; ctx.fillRect(x + 2, y + 2, C - 4, C - 4);
-      const on = onPath(r, c) >= 0, s = C * 0.6;
-      if (r === path[0][0] && c === path[0][1]) Arcade.drawSprite(ctx, "hive", x + (C - s) / 2, y + (C - s) / 2, s);
-      else Arcade.drawSprite(ctx, art[r][c], x + (C - s) / 2, y + (C - s) / 2, s, { alpha: on ? 1 : 0.45 });
+      if (!open[r][c]) { ctx.fillStyle = "#8b8fa8"; ctx.fillRect(x + 4, y + 6, C - 8, C - 10); ctx.fillStyle = "#b8bccf"; ctx.fillRect(x + 6, y + 6, C - 14, C * 0.35); continue; }
+      const on = pathAt(r, c);
+      ctx.fillStyle = on ? pairs[on[0]].col + "33" : "rgba(255,246,229,.4)"; ctx.fillRect(x + 2, y + 2, C - 4, C - 4);
     }
-    // the path
-    ctx.strokeStyle = doneT ? "#ffd166" : "rgba(242,169,0,.85)"; ctx.lineWidth = Math.max(6, C * 0.16); ctx.lineCap = ctx.lineJoin = "round";
-    ctx.beginPath();
-    path.forEach(([r, c], i) => { const x = ox + (c + 0.5) * C, y = oy + (r + 0.5) * C; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
-    ctx.stroke();
-    const [hr, hc] = path[path.length - 1], bs = C * 0.7;
-    Arcade.drawSprite(ctx, "bee", ox + (hc + 0.5) * C - bs / 2, oy + (hr + 0.5) * C - bs / 2 - Math.sin(kit.now / 150) * 2, bs);
+    ctx.lineCap = ctx.lineJoin = "round"; ctx.lineWidth = Math.max(6, C * 0.22);
+    paths.forEach((q, i) => { if (q.length < 2) return; ctx.strokeStyle = pairs[i].col; ctx.beginPath(); q.forEach(([r, c], j) => { const x = ox + (c + 0.5) * C, y = oy + (r + 0.5) * C; j ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke(); });
+    const s = C * 0.66;
+    pairs.forEach((p, i) => {
+      const ring = (r, c) => { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(ox + (c + 0.5) * C, oy + (r + 0.5) * C, C * 0.4, 0, 7); ctx.fill(); ctx.strokeStyle = p.col; ctx.lineWidth = Math.max(3, C * 0.09); ctx.stroke(); };
+      ring(...p.a); ring(...p.b);
+      Arcade.drawSprite(ctx, "bee", ox + (p.a[1] + 0.5) * C - s / 2, oy + (p.a[0] + 0.5) * C - s / 2 - (complete(i) ? 0 : Math.sin(kit.now / 150 + i) * 2), s);
+      Arcade.drawSprite(ctx, p.kind, ox + (p.b[1] + 0.5) * C - s / 2, oy + (p.b[0] + 0.5) * C - s / 2, s);
+    });
     ctx.font = '700 16px Fredoka, sans-serif';
     for (const f of fx) { const k = (kit.now - f.t) / 900; ctx.globalAlpha = 1 - k; ctx.fillStyle = f.c; Arcade.ink(ctx); ctx.strokeText(f.txt, f.x, f.y - k * 14); ctx.fillText(f.txt, f.x, f.y - k * 14); }
     ctx.globalAlpha = 1;
