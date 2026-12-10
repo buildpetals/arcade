@@ -15,14 +15,15 @@ const HEADS = ["rose", "tulip", "daisy", "sunflower", "bluebell"];
 const STEM = ["#2b8a44", "#3a9e55", "#4cc36a"];
 let bee, stems, pollen, fx, started, safeUntil;
 
-const gapOf = (l) => Arcade.lerpLevel(l, 165, 105);
-const speedOf = (l) => Arcade.lerpLevel(l, 115, 215);
-const spaceOf = (l) => Arcade.lerpLevel(l, 215, 165);
+/* tester review: tighter gaps, a little faster, stems closer together, swaying stems from level 4 */
+const gapOf = (l) => Arcade.lerpLevel(l, 150, 94);
+const speedOf = (l) => Arcade.lerpLevel(l, 125, 235);
+const spaceOf = (l) => Arcade.lerpLevel(l, 205, 152);
 
 function addStem(kit, x) {
   const g = gapOf(kit.level), m = 44, gy = Arcade.rand(m, GROUND - m - g);
   const s = { x, gy, base: gy, g, head: Arcade.pick(HEADS), passed: false, amp: 0, ph: Arcade.rand(0, 6.28) };
-  if (kit.level >= 5) s.amp = Math.max(0, Math.min(Arcade.lerpLevel(kit.level, 16, 40), gy - 20, GROUND - 20 - (gy + g)));
+  if (kit.level >= 4) s.amp = Math.max(0, Math.min(Arcade.lerpLevel(kit.level, 18, 44), gy - 20, GROUND - 20 - (gy + g)));
   stems.push(s);
   if (Math.random() < 0.6) pollen.push({ x: x + STEM_W / 2 - 12, stem: s, s: Math.random() < 0.15 ? "phantom" : "daisy" });
 }
