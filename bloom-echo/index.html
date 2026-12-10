@@ -10,7 +10,7 @@
 <script>
 /* BLOOM ECHO — watch the flowers light up, then tap them back in the same order. */
 const W = 360, H = 480;
-const ROUNDS = 3;
+const ROUNDS = 4; // tester review: plays like Simon Says, the same pattern grows by one flower each round
 const L = (lv, a, b) => Arcade.lerpLevel(lv, a, b);
 const FLOWERS = ["rose", "sunflower", "bluebell", "tulip", "lily", "poppy"];
 let pads, seq, step, phase, phaseT, showIdx, lit, litT, round, baseLen, fx, wrongT;
@@ -30,19 +30,19 @@ function newRound(kit) {
   seq.length = len;
   step = 0; phase = "show"; phaseT = kit.now + 650; showIdx = -1; lit = -1;
 }
-const START = [3, 4, 5, 5, 6, 7, 8, 8, 9, 10];
+const START = [2, 3, 4, 4, 5, 6, 7, 7, 8, 9]; // last round is the same length as before (5..12)
 const startLen = (l) => START[l - 1];
 function speed(kit) { return L(kit.level, 620, 330); }
 
 Arcade.run({
   id: "bloom-echo",
   title: ["BLOOM", "ECHO"],
-  blurb: "Watch the flowers light up, then tap them back in the <b>same order</b>. Each round adds one more. Repeat 3 patterns to clear a level, and clear all <b>10 levels</b>.",
+  blurb: "Watch the flowers light up, then tap them back in the <b>same order</b>. Like Simon Says, the same pattern comes back each round with <b>one more flower</b> added on the end. Get through 4 rounds to clear a level, and clear all <b>10 levels</b>.",
   hint: "Watch, then tap the flowers · keys 1–6 work too · Space to pause",
   legend: [{ sprite: "rose", label: "watch" }, { sprite: "sunflower", label: "repeat" }, { sprite: "lily", label: "more at Lv 5" }],
   width: W, height: H, lives: 3,
   goal: () => ROUNDS,
-  goalLabel: (l) => `repeat 3 patterns, starting with ${startLen(l)} flowers${l === 5 ? " · 6 flowers now!" : ""}`,
+  goalLabel: (l) => `4 rounds: ${startLen(l)} flowers, growing by one to ${startLen(l) + ROUNDS - 1}${l === 5 ? " · 6 flowers now!" : ""}`,
   setup(level, kit) {
     layout(level >= 5 ? 6 : 4);
     baseLen = startLen(level); round = 0; seq = []; fx = []; lit = -1; wrongT = 0;
