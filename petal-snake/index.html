@@ -14,7 +14,7 @@ const GOAL = [8, 10, 12, 14, 16, 18, 20, 22, 25, 28];
 const SPEED = [145, 130, 120, 110, 100, 92, 85, 78, 72, 66]; // ms per move
 const FLOWERS = [["rose", 10, 5], ["tulip", 10, 5], ["daisy", 15, 4], ["bluebell", 20, 3], ["sunflower", 25, 2]];
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-let snake, dir, queue, items, bricks, acc;
+let snake, dir, queue, items, bricks, acc, tailPrev, stepMs = 145;
 
 function layout(level) {
   const b = new Set(), add = (x, y) => { if (x >= 0 && y >= 0 && x < G && y < G) b.add(x + "," + y); };
@@ -59,9 +59,11 @@ function step(kit) {
   const [dx, dy] = DIRS[dir], head = [snake[0][0] + dx, snake[0][1] + dy];
   if (head[0] < 0 || head[1] < 0 || head[0] >= G || head[1] >= G || isBrick(head[0], head[1])) return kit.fail();
   if (snake.slice(0, -1).some((s) => s[0] === head[0] && s[1] === head[1])) return kit.fail();
+  const tail = snake[snake.length - 1];
   snake.unshift(head);
   const hit = items.findIndex((i) => i.x === head[0] && i.y === head[1]);
-  if (hit < 0) { snake.pop(); return; }
+  if (hit < 0) { tailPrev = snake.pop(); return; }
+  tailPrev = tail;
   const it = items.splice(hit, 1)[0];
   if (it.kind === "mystery") { const g = Math.round(Arcade.rand(20, 80) / 5) * 5; kit.add(g); kit.toast(`Mystery box! +${g}`); return; }
   if (it.kind === "rare") kit.toast("✨ Phantom Rose! +50");
@@ -78,20 +80,21 @@ Arcade.run({
   id: "petal-snake",
   title: ["PETAL", "SNAKE"],
   blurb: "Grow your brick vine and pick flowers. Clear all <b>10 levels</b> to finish the bouquet. Don't hit walls, bricks or your own vine!",
-  hint: "Phones: swipe anywhere to steer · Arrow keys / WASD · Space to pause",
+  hint: "Phones: swipe anywhere or use the arrow buttons · Arrow keys / WASD · Space to pause",
   legend: [{ sprite: "rose", label: "10" }, { sprite: "tulip", label: "10" }, { sprite: "daisy", label: "15" }, { sprite: "bluebell", label: "20" }, { sprite: "sunflower", label: "25" }, { sprite: "phantom", label: "50 ✨" }, { sprite: "mystery", label: "bonus" }],
-  width: G * CELL, height: G * CELL, dpad: false, swipeAnywhere: true,
+  width: G * CELL, height: G * CELL, dpad: true, swipeAnywhere: true,
   goal: (l) => GOAL[l - 1],
   goalLabel: (l) => `pick ${GOAL[l - 1]} flowers${l >= 3 ? " · watch the bricks" : ""}`,
   setup(level, kit) {
-    snake = [[M - 1, M], [M - 2, M], [M - 3, M]]; dir = "right"; queue = []; items = []; acc = 0;
+    snake = [[M - 1, M], [M - 2, M], [M - 3, M]]; dir = "right"; queue = []; items = []; acc = 0; tailPrev = [M - 4, M];
     bricks = layout(level); spawn("normal", kit);
   },
   update(dt, kit) {
     items = items.filter((it) => !it.life || kit.now - it.born < it.life);
     acc += dt * 1000;
     const sp = SPEED[kit.level - 1] / Arcade.speedUp(kit, 0.004, 0.12);
-    if (acc >= sp) { acc = 0; step(kit); }
+    stepMs = sp;
+    if (acc >= sp) { acc -= sp; if (acc > sp) acc = 0; step(kit); }
   },
   key(k) {
     const map = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", w: "up", s: "down", a: "left", d: "right", W: "up", S: "down", A: "left", D: "right" };
@@ -112,13 +115,16 @@ Arcade.run({
     /* the vine: one soft green band, then a paper bead per segment, with small leaves */
     ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.shadowColor = "rgba(30,60,30,.25)"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 2;
     ctx.strokeStyle = "#4f9e4c"; ctx.lineWidth = CELL * 0.62; ctx.beginPath();
-    snake.forEach(([x, y], i) => (i ? ctx.lineTo(x * CELL + h, y * CELL + h) : ctx.moveTo(x * CELL + h, y * CELL + h))); ctx.stroke(); ctx.restore();
+    /* smooth movement: every segment glides from its last cell to its current one between steps */
+    const f = kit.state === "play" ? Math.min(1, acc / stepMs) : 1;
+    const pts = snake.map(([x, y], i) => { const [px, py] = i + 1 < snake.length ? snake[i + 1] : tailPrev; return [px + (x - px) * f, py + (y - py) * f]; });
+    ctx.moveTo(pts[pts.length - 1][0] * CELL + h, pts[pts.length - 1][1] * CELL + h); for (let i = pts.length - 2; i >= 0; i--) ctx.lineTo(pts[i][0] * CELL + h, pts[i][1] * CELL + h); ctx.stroke(); ctx.restore();
     for (let i = snake.length - 1; i >= 1; i--) {
-      const [x, y] = snake[i];
+      const [x, y] = pts[i];
       SP.piece(ctx, SP.circ(x * CELL + h, y * CELL + h, CELL * 0.4), i % 2 ? "#6cc06a" : "#5fb35d", 0.8);
       if (i % 3 === 0) SP.piece(ctx, SP.ell(x * CELL + h + 5, y * CELL + h - 5, 5, 2.4, -0.7), "#9bdc85", 0.6);
     }
-    const [hx, hy] = snake[0], [dx, dy] = DIRS[dir], cx = hx * CELL + h, cy = hy * CELL + h;
+    const [hx, hy] = pts[0], [dx, dy] = DIRS[dir], cx = hx * CELL + h, cy = hy * CELL + h;
     SP.piece(ctx, SP.circ(cx, cy, CELL * 0.52), "#3f9a4a", 1);
     for (const s of [-1, 1]) {
       const ex = cx + dx * 3 + dy * 4.5 * s, ey = cy + dy * 3 + dx * 4.5 * s;
