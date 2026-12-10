@@ -46,27 +46,30 @@ function stepSeed(sd, h) {
   if (sd.y > BIN_Y - 4) for (let i = 1; i < NB; i++) { const x = i * BW; if (Math.abs(sd.x - x) < R + 2) { sd.x = x + Math.sign(sd.x - x || 1) * (R + 2); sd.vx = -sd.vx * 0.5; } }
   return touched;
 }
-function shuffleBins(level) { if (level < 6) return; const b = bins.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } bins = b; shiftT = performance.now(); }
+/* Pots shuffle after every drop on every level, so a drop spot that worked once can't simply be repeated. */
+function shuffleBins(level) { const b = bins.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } bins = b; shiftT = performance.now(); }
+/* No drops straight above the outer pots: seeds must bounce through the garden to reach the edges. */
+const clampX = (x) => Math.max(BW * 0.9, Math.min(W - BW * 0.9, x));
 function drop(kit) {
   if (seed || seedsLeft <= 0 || kit.state !== "play") return;
-  seed = { x: dropX, y: DROP_Y, vx: 0, vy: 0, t: kit.now }; acc = 0; seedsLeft--; sfx("move");
+  seed = { x: dropX, y: DROP_Y, vx: Arcade.rand(-22, 22), vy: 0, t: kit.now }; // small random wobble: the same spot never gives the exact same bounce acc = 0; seedsLeft--; sfx("move");
 }
 
 Arcade.run({
   id: "seed-drop",
   title: ["SEED", "DROP"],
-  blurb: "Tap where along the top to drop a seed (or slide and let go). It bounces down through the garden; land it in a <b>flower pot</b> to plant it. <b>Golden pots</b> plant two! From level 6 the pots shuffle after every drop. Plant enough before you run out of seeds. All <b>10 levels</b>.",
+  blurb: "Tap where along the top to drop a seed (or slide and let go). It bounces down through the garden; land it in a <b>flower pot</b> to plant it. <b>Golden pots</b> plant two! The pots shuffle after every drop, so read the garden each time. Plant enough before you run out of seeds. All <b>10 levels</b>.",
   hint: "Tap to drop · ← → and ↓ on a keyboard · Space to pause",
   legend: [{ sprite: "pot", label: "+1" }, { sprite: "sunflower", label: "golden pot +2" }],
   width: W, height: H, quietCollect: true, quietTap: true,
   goal: (l) => GOAL[l - 1],
-  goalLabel: (l) => `plant ${GOAL[l - 1]} seeds with ${GOAL[l - 1] + SPARE[l - 1]}${l === 6 ? " · pots now shuffle!" : ""}`,
+  goalLabel: (l) => `plant ${GOAL[l - 1]} seeds with ${GOAL[l - 1] + SPARE[l - 1]}`,
   setup(level, kit) { layout(level); seed = null; dropX = W / 2; seedsLeft = GOAL[level - 1] + SPARE[level - 1]; fx = []; shiftT = 0; landed = null; },
-  pointerMove(x, y, kit, down) { if (!seed) dropX = Math.max(R + 2, Math.min(W - R - 2, x)); },
-  pointerUp(x, y, kit) { dropX = Math.max(R + 2, Math.min(W - R - 2, x)); drop(kit); },
+  pointerMove(x, y, kit, down) { if (!seed) dropX = clampX(x); },
+  pointerUp(x, y, kit) { dropX = clampX(x); drop(kit); },
   key(k, kit) {
-    if (k === "ArrowLeft" || k === "a") { dropX = Math.max(R + 2, dropX - 12); return true; }
-    if (k === "ArrowRight" || k === "d") { dropX = Math.min(W - R - 2, dropX + 12); return true; }
+    if (k === "ArrowLeft" || k === "a") { dropX = clampX(dropX - 12); return true; }
+    if (k === "ArrowRight" || k === "d") { dropX = clampX(dropX + 12); return true; }
     if (k === "ArrowDown" || k === "s") { drop(kit); return true; }
     return false;
   },
