@@ -49,9 +49,9 @@ Arcade.run({
   id: "mow-lane",
   title: ["MOW", "LANE"],
   blurb: "Swipe to send the mower across the lawn. It keeps rolling until it bumps a <b>flowerbed</b> or the fence. Mow every patch of grass before the clock runs out. Clear all <b>10 levels</b>.",
-  hint: "Phones: swipe anywhere · Arrow keys / WASD · Space to pause",
+  hint: "Phones: swipe anywhere or use the arrow buttons · Arrow keys / WASD · Space to pause",
   legend: [{ sprite: "mower", label: "rolls until it stops" }, { sprite: "tulip", label: "flowerbed: blocks" }],
-  width: W, height: H, dpad: false, swipeAnywhere: true, swipeStep: 18,
+  width: W, height: H, dpad: true, swipeAnywhere: true, swipeStep: 14,
   goal: () => totalGrass,
   goalLabel: (l) => `mow a ${SIZES[l - 1][0]}×${SIZES[l - 1][1]} lawn`,
   setup(level, kit) {
