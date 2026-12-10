@@ -10,15 +10,20 @@
 <script>
 /* PETAL PAIRS — flip two cards, find matching flowers before the clock runs out. */
 const W = 360, H = 480;
-const PAIRS = [3, 4, 6, 6, 8, 8, 10, 10, 12, 12];
-const TIME = [15, 18, 24, 20, 30, 26, 38, 33, 46, 40];       // seconds per level
-const COLS = { 3: 3, 4: 4, 6: 4, 8: 4, 10: 5, 12: 6 };
+/* tester review: more flower pictures per level (up to 15 pairs from 18 designs) */
+const PAIRS = [3, 4, 6, 6, 8, 10, 10, 12, 12, 15];
+const TIME = [15, 18, 24, 20, 30, 33, 38, 41, 46, 52];       // seconds per level
+const COLS = { 3: 3, 4: 4, 6: 4, 8: 4, 10: 5, 12: 6, 15: 5 };
 Arcade.variant("rose", "blueRose", { p: "#8fc7ff", P: "#4f7cff", w: "#e3f0ff" }, "Blue Rose");
 Arcade.variant("rose", "goldRose", { p: "#ffd166", P: "#e0a400", w: "#fff1c2" }, "Gold Rose");
 Arcade.variant("tulip", "purpleTulip", { r: "#b9a7f5", R: "#7a5fd6", w: "#ece6ff" }, "Purple Tulip");
 Arcade.variant("tulip", "orangeTulip", { r: "#ff9f43", R: "#d26a00", w: "#ffd9b0" }, "Orange Tulip");
 Arcade.variant("daisy", "pinkDaisy", { w: "#ffc2df", W: "#ff8fc2" }, "Pink Daisy");
-const FACES = ["rose", "tulip", "daisy", "bluebell", "sunflower", "phantom", "ladybug", "blueRose", "goldRose", "purpleTulip", "orangeTulip", "pinkDaisy"];
+Arcade.variant("daisy", "blueDaisy", { w: "#c4e0ff", W: "#8fc7ff" }, "Blue Daisy");
+Arcade.variant("rose", "whiteRose", { p: "#ffffff", P: "#cfc6ee", w: "#ffffff" }, "White Rose");
+Arcade.variant("tulip", "pinkTulip", { r: "#ffc2df", R: "#ff6fae", w: "#ffe6f2" }, "Pink Tulip");
+Arcade.variant("tulip", "yellowTulip", { r: "#ffe08f", R: "#f2a900", w: "#fff4cf" }, "Yellow Tulip");
+const FACES = ["rose", "tulip", "daisy", "bluebell", "sunflower", "phantom", "ladybug", "blueRose", "goldRose", "purpleTulip", "orangeTulip", "pinkDaisy", "blueDaisy", "whiteRose", "pinkTulip", "yellowTulip", "poppy"];
 let cards, open, lockUntil, timeLeft, peekUntil, pops;
 
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
