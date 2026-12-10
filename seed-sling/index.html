@@ -16,7 +16,7 @@ let pots, seed, drag, wind, fx, blooms, guideLen;
 
 function placePot(p, level) {
   p.w = Math.round(L(level, 56, 38)); p.h = 34;
-  p.x = Arcade.rand(150, W - p.w - 12);
+  p.x = Arcade.rand(L(level, 165, 225), W - p.w - 12); // tester review: targets sit farther away as levels rise
   p.y = level >= 3 && Math.random() < 0.5 ? Arcade.rand(GROUND - 190, GROUND - 90) : GROUND - p.h;
   p.vx = level >= 6 ? Arcade.rand(25, L(level, 30, 90)) * (Math.random() < 0.5 ? -1 : 1) : 0;
   p.bloom = 0;
@@ -48,7 +48,7 @@ Arcade.run({
     pots.forEach((p) => placePot(p, level));
     seed = null; drag = null; fx = []; blooms = [];
     wind = level >= 7 ? Arcade.rand(-1, 1) * L(level, 40, 140) : 0;
-    guideLen = level >= 8 ? 0 : Math.round(L(level, 16, 5));
+    guideLen = level >= 7 ? 0 : Math.round(L(level, 9, 3)); // tester review: shorter aim guide, gone from level 7
   },
   update(dt, kit) {
     for (const p of pots) if (p.vx) { p.x += p.vx * dt; if (p.x < 140 || p.x + p.w > W - 8) { p.vx *= -1; p.x = Math.max(140, Math.min(W - 8 - p.w, p.x)); } }
