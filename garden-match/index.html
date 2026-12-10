@@ -78,10 +78,11 @@ function startClear(kit) {
   combo++;
   let sx = 0, sy = 0;
   for (const i of hit) { const r = Math.floor(i / NC), c = i % NC; grid[r][c].pop = 0.001; sx += OX + c * T + T / 2; sy += OY + r * T + T / 2; }
-  const pts = hit.size * 10 * combo;
+  /* skill scoring: your own swap pays 10 a flower plus a bonus for 4+ in a row; lucky cascades pay a flat 5 a flower */
+  const pts = combo === 1 ? hit.size * 10 + (hit.size >= 5 ? 50 : hit.size === 4 ? 20 : 0) : hit.size * 5;
   kit.add(pts);
-  fx.push({ x: sx / hit.size, y: sy / hit.size, t: kit.now, txt: (combo > 1 ? "x" + combo + " " : "") + "+" + pts });
-  if (combo === 3) kit.toast("🌸 Combo x3!");
+  fx.push({ x: sx / hit.size, y: sy / hit.size, t: kit.now, txt: "+" + pts });
+  if (combo === 1 && hit.size >= 4) kit.toast(hit.size >= 5 ? "🌸 Big match! +50 bonus" : "🌸 Match 4! +20 bonus");
   phase = "clear"; phaseT = 0;
   if (combo === 1) kit.collect(hit.size); // only flowers from your own swap count; cascades just score combo points
 }
@@ -110,9 +111,9 @@ function cellAt(x, y) {
 Arcade.run({
   id: "garden-match",
   title: ["GARDEN", "MATCH"],
-  blurb: "Swap two neighbouring flowers to line up 3 or more of a kind. Collect enough flowers before your moves run out. Clear all <b>10 levels</b>.",
+  blurb: "Swap two neighbouring flowers to line up 3 or more of a kind. Collect enough flowers before your moves run out. Plan your swaps: matching 4 or 5 at once earns a bonus, while lucky cascades only pay a little. Clear all <b>10 levels</b>.",
   hint: "Drag a flower onto its neighbour, or tap two · arrow keys move, Space picks up · P to pause",
-  legend: [{ sprite: "rose", label: "match 3+" }, { sprite: "daisy", label: "cascades = combos" }, { sprite: "phantom", label: "from level 5" }],
+  legend: [{ sprite: "rose", label: "match 3+" }, { sprite: "daisy", label: "4+ in a row = bonus" }, { sprite: "phantom", label: "from level 5" }],
   width: W, height: H,
   goal: (l) => GOAL[l - 1],
   goalLabel: (l) => `collect ${GOAL[l - 1]} flowers in ${MOVES[l - 1]} moves${l === 5 ? " · a 6th flower joins!" : ""}`,
