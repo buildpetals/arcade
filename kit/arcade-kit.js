@@ -501,6 +501,8 @@
     cv.addEventListener("pointerdown", (e) => { if (kit.state !== "play") return; e.preventDefault(); const [x, y] = toLocal(e); if (!game.quietTap) A.sfx("tap"); game.pointerDown && game.pointerDown(x, y, kit); });
     cv.addEventListener("pointermove", (e) => { if (kit.state !== "play") return; const [x, y] = toLocal(e); game.pointerMove && game.pointerMove(x, y, kit, e.buttons > 0 || e.pointerType === "touch"); });
     cv.addEventListener("pointerup", (e) => { if (kit.state !== "play") return; const [x, y] = toLocal(e); game.pointerUp && game.pointerUp(x, y, kit); });
+    /* a finger that slides off the board or is interrupted counts as let go (stops stuck steering) */
+    ["pointercancel", "pointerleave"].forEach((ev) => cv.addEventListener(ev, (e) => { if (kit.state !== "play" || (ev === "pointerleave" && e.pointerType !== "touch")) return; const [x, y] = toLocal(e); game.pointerUp && game.pointerUp(x, y, kit); }));
     /* Swipes: on the board, or anywhere on the screen for games that set swipeAnywhere (e.g. Petal Snake). */
     let tx = null, ty = null;
     const swipeArea = game.swipeAnywhere ? document : stage, swipeMin = game.swipeStep || (game.swipeAnywhere ? 16 : 22);
